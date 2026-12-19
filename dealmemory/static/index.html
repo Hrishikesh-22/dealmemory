@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DealMemory · Deal Intelligence Agent</title>
+<style>
+:root{--bg:#0f1420;--panel:#171e2e;--line:#27304a;--tx:#e8ecf6;--mut:#8f9bb8;--acc:#5b8cff;--good:#3ecf8e;--bad:#ff7a7a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:18px 28px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:19px;margin:0}h1 span{color:var(--acc)}.pill{font-size:12px;padding:3px 10px;border:1px solid var(--line);border-radius:99px;color:var(--mut)}
+main{display:grid;grid-template-columns:320px 1fr;gap:20px;padding:20px 28px;max-width:1500px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+.deal{padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.deal.on{border-color:var(--acc);background:#1c2640}.deal b{display:block}.deal small{color:var(--mut)}
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:12px}.tl div{margin-bottom:10px;font-size:13px}
+.tl small{color:var(--mut);display:block}.tl p{margin:2px 0 0;color:#c4cce2}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--tx)}button:disabled{opacity:.5}
+input,textarea{width:100%;background:#0f1420;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;margin-bottom:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:1100px){.cols{grid-template-columns:1fr}}
+.col h3{margin:0 0 8px;font-size:15px}.no h3{color:var(--bad)}.yes h3{color:var(--good)}
+.out{min-height:260px;font-size:14px}.out h2{color:var(--tx);text-transform:none;font-size:14px;letter-spacing:0;margin:12px 0 4px}
+.out li{margin-bottom:3px}.meta{font-size:12px;color:var(--mut);margin-top:10px}
+details{margin-top:8px;font-size:12px;color:var(--mut)}details p{margin:4px 0}
+.row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.spin{color:var(--mut)}
+</style></head><body>
+<header><h1><span>Deal</span>Memory <span class="pill" style="margin-left:8px">powered by Hindsight</span></h1>
+<div><span class="pill" id="st">…</span> <button class="ghost" id="seed">Reset &amp; load demo history</button></div></header>
+<main>
+<div>
+ <div class="panel"><h2>Deals</h2><div id="deals"></div></div>
+ <div class="panel" style="margin-top:16px"><h2>Log a new call</h2>
+  <input id="ct" placeholder="Call title"><textarea id="cn" rows="5" placeholder="Raw call notes"></textarea>
+  <div class="row"><button id="add">Save to memory</button><button class="ghost" id="ex">Fill example</button></div></div>
+</div>
+<div>
+ <div class="panel"><h2 id="dtitle">Deal</h2><div class="tl" id="tl"></div></div>
+ <div class="row"><button id="go">Brief me for the next call</button><button class="ghost" id="ins">Hindsight reflect: biggest risk</button></div>
+ <div class="cols">
+  <div class="panel col no"><h3>Without memory</h3><div class="out" id="o0"><span class="spin">Same model, no history.</span></div></div>
+  <div class="panel col yes"><h3>With Hindsight memory</h3><div class="out" id="o1"><span class="spin">Recalls this deal plus lessons from past wins and losses.</span></div></div>
+ </div>
+ <div class="panel" style="margin-top:16px;display:none" id="ib"><h2>Hindsight reflect</h2><div class="out" id="io" style="min-height:0"></div></div>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);let deals=[],cur=null,ex=null;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function md(t){let h=esc(t).replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>');
+ h=h.replace(/(<li>.*<\/li>\n?)+/g,m=>'<ul>'+m+'</ul>');return h.replace(/\n(?!<)/g,'<br>')}
+async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});if(!r.ok)throw new Error(await r.text());return r.json()}
+async function status(){const s=await api('/api/status');ex=s.example_call;$('st').textContent=`${s.backend} · ${s.memories} memories · ${s.llm?'Groq LLM':'no LLM key (template mode)'}`}
+async function load(){deals=await api('/api/deals');if(!cur)cur=deals[0].id;render();status()}
+function render(){$('deals').innerHTML='';deals.forEach(d=>{const e=document.createElement('div');e.className='deal'+(d.id===cur?' on':'');
+ e.innerHTML=`<b>${esc(d.company)}</b><small>$${d.value.toLocaleString()} · ${d.stage} · ${d.calls.length} calls</small>`;e.onclick=()=>{cur=d.id;render()};$('deals').append(e)});
+ const d=deals.find(x=>x.id===cur);$('dtitle').textContent=d.company+' · call history';
+ $('tl').innerHTML=d.calls.map(c=>`<div><small>${c.ts.slice(0,10)} · ${esc(c.title)}</small><p>${esc(c.notes.slice(0,170))}…</p></div>`).join('')}
+async function one(mem,el){el.innerHTML='<span class="spin">Thinking…</span>';
+ const r=await api(`/api/deals/${cur}/brief`,'POST',{with_memory:mem,goal:'Next call with the buying committee'});
+ el.innerHTML=md(r.text)+`<div class="meta">${r.mode==='llm'?'LLM':'template (no LLM key)'} · ${r.memories_used} memories used</div>`+
+ (r.sources.length?`<details><summary>Memories recalled</summary>${r.sources.map(s=>`<p>• ${esc(s)}…</p>`).join('')}</details>`:'')}
+$('go').onclick=async()=>{$('go').disabled=true;try{await Promise.all([one(false,$('o0')),one(true,$('o1'))])}catch(e){alert(e.message)}$('go').disabled=false};
+$('ins').onclick=async()=>{$('ib').style.display='block';$('io').textContent='Reflecting…';const r=await api(`/api/deals/${cur}/insight`,'POST');$('io').innerHTML=md(r.text)};
+$('add').onclick=async()=>{if(!$('cn').value.trim())return;await api(`/api/deals/${cur}/calls`,'POST',{title:$('ct').value||'Call',notes:$('cn').value});$('ct').value=$('cn').value='';await load()};
+$('ex').onclick=()=>{cur=ex.deal_id;render();$('ct').value=ex.title;$('cn').value=ex.notes};
+$('seed').onclick=async()=>{$('seed').disabled=true;$('seed').textContent='Loading…';try{await api('/api/seed','POST')}catch(e){alert(e.message)}$('seed').disabled=false;$('seed').textContent='Reset & load demo history';load()};
+load();
+</script></body></html>
